@@ -35,6 +35,10 @@ class _HandState:
 class HitDetector:
     def __init__(self, velocity_threshold: float = STRIKE_VELOCITY_THRESHOLD) -> None:
         self.velocity_threshold = velocity_threshold
+        self.cooldown_ms = PAD_COOLDOWN_MS
+        # Strikes that landed on a pad but were dropped by the per-pad cooldown
+        # (usually hand jitter re-entering the pad right after a real hit).
+        self.suppressed = 0
         self._hand_states: dict[int, _HandState] = {}
         self._pad_last_hit: dict[str, float] = {}
 
@@ -55,7 +59,7 @@ class HitDetector:
 
         hits: list[str] = []
         now = time.monotonic()
-        cooldown_s = PAD_COOLDOWN_MS / 1000.0
+        cooldown_s = self.cooldown_ms / 1000.0
 
         for det in detections:
             state = self._hand_states.setdefault(det.hand_id, _HandState())
@@ -91,6 +95,7 @@ class HitDetector:
                     continue
                 last = self._pad_last_hit.get(pad.id, 0.0)
                 if now - last < cooldown_s:
+                    self.suppressed += 1
                     continue
 
                 self._pad_last_hit[pad.id] = now
